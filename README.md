@@ -1,86 +1,141 @@
-# Task Manager & Team Collaboration
+# Advanced Task Manager & Team Collaboration
 
-A lightweight task manager built with HTML, CSS, vanilla JavaScript, and the Supabase REST API. Tasks are stored in Supabase so they remain available after reloading the page. The individual application requirements are implemented here; the team-contribution files are expected to arrive from another student in a pull request.
+**Course:** Team Project – IT  
+**Student ID:** 73588  
+**Project:** Advanced Task Manager
 
-**Student ID:** `73588` 
+## 1. Project Overview
 
-## Technologies
+Advanced Task Manager is a web-based task management application built with HTML, CSS, JavaScript and Supabase.
 
-- HTML5, CSS3, and vanilla JavaScript
-- Supabase PostgreSQL and its REST API
-- Git and GitHub
-- GitHub Pages for static hosting
+The application allows users to create, manage, categorize and track tasks. It also provides a statistics dashboard showing task completion and category distribution.
 
-## Project structure
+## 2. Live Demo
+
+- **Application:** https://daniyartolubaev.github.io/vistula-task-manager-extended/
+- **Statistics:** https://daniyartolubaev.github.io/vistula-task-manager-extended/statistics.html
+- **GitHub Repository:** https://github.com/DaniyarTolubaev/vistula-task-manager-extended
+
+## 3. Technologies Used
+
+- HTML5 – application structure
+- CSS3 – responsive user interface and styling
+- JavaScript – application logic and Supabase API integration
+- Supabase – PostgreSQL database and REST API
+- Git and GitHub – version control and source code hosting
+- GitHub Pages – application deployment
+
+## 4. Main Features
+
+### Task Management
+- Create new tasks
+- Edit task titles, descriptions and categories
+- Mark tasks as completed or incomplete
+- Delete tasks
+
+### Category Management
+- Create new categories
+- Assign categories to tasks
+- Filter tasks by category
+
+### Filtering
+- Filter tasks by category
+- Filter tasks by completion status
+- Display all tasks
+
+### Statistics Dashboard
+- Total number of tasks
+- Number of completed tasks
+- Number of incomplete tasks
+- Task completion percentage
+- Task distribution by category
+- Category completion progress bars
+
+## 5. Database Structure
+
+The application uses a Supabase PostgreSQL database with two main tables.
+
+**Categories**
+- `id` – primary key
+- `name` – category name
+
+**Tasks**
+- `id` – primary key
+- `title` – task title
+- `description` – task description
+- `completed` – task completion status
+- `category_id` – foreign key referencing categories
+
+Relationship: one category can contain multiple tasks.
+
+## 6. Project Structure
 
 ```text
-.
-├── index.html          # Main responsive application page
-├── app.js              # Supabase configuration loading and task CRUD
-├── style.css           # Responsive dashboard styles
-├── config.json         # Supabase URL, publishable key, and table name
-├── supabase-setup.sql  # Database table, grants, and demo RLS policies
-└── README.md           # Setup and usage instructions
+vistula-task-manager-extended/
+├── app.js
+├── config.json
+├── contribution.html
+├── contribution.json
+├── database.sql
+├── index.html
+├── README.md
+├── statistics.html
+├── statistics.js
+├── style.css
+└── supabase-setup.sql
 ```
 
-`contribution.html` and `contribution.json` are intentionally not included. Another student should add those files through a pull request.
+## 7. Setup Instructions
 
-## Set up Supabase
+1. Clone the repository:
 
-1. Sign in at [supabase.com](https://supabase.com/) and create a project. Save the project database password securely; it is not used by this frontend.
-2. In the Supabase dashboard, open **SQL Editor**, create a query, paste in the contents of `supabase-setup.sql`, and run it.
-3. In **Project Settings → API** (or **Data API** in the current dashboard), copy the **Project URL** and the **publishable key** (older projects may call this the `anon` key).
-4. Put those two values in the root `config.json`, keeping the JSON structure and `tableName` unchanged:
+   `git clone https://github.com/DaniyarTolubaev/vistula-task-manager-extended.git`
 
-   ```json
-   {
-     "supabaseUrl": https://ckxytihigwjasilhqwya.supabase.co
-     "supabasePublishableKey": sb_publishable_jbGfZv5JKkkVA_KLE2HjHA_3uv6IpUp
-     "tableName": "tasks"
-   }
-   ```
+2. Open the project folder.
 
-The publishable/anon key is intended for browser use. **Never put a Supabase secret key, service-role key, or database password in this project.** The SQL policies allow unauthenticated public CRUD access. This is only suitable for a demonstration database containing test data, because anyone with the site and key can view, add, change, or delete its tasks. Do not store personal, confidential, or production data.
+3. Create a Supabase project.
 
-## Run locally
+4. Execute the SQL setup script to create the database tables, relationships and policies.
 
-Because the page fetches `config.json`, open it through a local static web server rather than directly as a `file://` URL. From the project root, run either:
+5. Configure `config.json` with the Supabase project URL and publishable key.
 
-```sh
-python3 -m http.server 8000
-```
+6. Start a local development server:
 
-or, if Python 3 is unavailable, use another simple static file server. Then visit [http://localhost:8000](http://localhost:8000). No backend or frontend build step is required. Add valid Supabase settings first to use database operations; with placeholders, the page displays a configuration message.
+   `python3 -m http.server 8000`
 
-## Deploy with GitHub Pages
+7. Open `http://localhost:8000` in a browser.
 
-1. Create a GitHub repository and push these project files to it.
-2. In the repository, open **Settings → Pages**.
-3. Under **Build and deployment**, choose **Deploy from a branch**, select the branch containing the project (usually `main`) and the `/ (root)` folder, then save.
-4. Wait for GitHub Pages to finish publishing and open the URL it reports. The usual URL format is:
+## 8. Deployment
 
-5. Ensure `config.json` contains the real project URL and publishable key before evaluation. The app uses relative paths for its own files and supports hosting in a repository subdirectory.
+The application is deployed using GitHub Pages.
 
-Do not consider the hosted app connected until you have configured real Supabase values and verified task operations on the published site.
+Publishing source:
+- Branch: `main`
+- Folder: `/ (root)`
 
-## Using the application
+The live application is available at:
 
-- **Create:** Enter a non-empty task title and optional description, then select **Create task**.
-- **Read:** The task list loads from the `tasks` table when the page opens.
-- **Update:** Select **Edit** to change the title or description. Use the checkbox to switch between in-progress and completed.
-- **Delete:** Select **Delete** and confirm the prompt.
+https://daniyartolubaev.github.io/vistula-task-manager-extended/
 
-Successful changes refresh the list from Supabase. Task titles and descriptions are trimmed, and user-provided text is rendered as text rather than HTML.
+## 9. Testing
 
-## Complete the team-collaboration requirement
+The following functionality was tested:
 
-Ask another student to contribute `contribution.html` and `contribution.json` through a pull request to this repository. Review and merge the pull request, then check that the contribution page works from the relative `contribution.html` link in the footer. Do not create these two contribution files in your own individual implementation.
+- Creating tasks
+- Editing existing tasks
+- Changing task completion status
+- Deleting tasks
+- Creating categories
+- Filtering tasks by category
+- Filtering tasks by status
+- Loading statistics from Supabase
+- Displaying category-based statistics
+- Accessing the deployed application through GitHub Pages
 
-Pull Request URL 1 (contribution page): tps://github.com/DaniyarTolubaev/Task-Manager-/pull/1 
-Pull Request URL 2 (contribution data): https://github.com/vistula-team-project-73495/vistula-task-manager/pull/1
+## 10. Security Note
 
-## Student and deployment details to fill in
+This project uses a public Supabase publishable key and demo access policies for educational purposes. The database should contain only non-sensitive test data. A production application should use authenticated users and appropriately restricted Row Level Security policies.
 
-- Student ID: `YOUR_VISTULA_STUDENT_ID`
-- GitHub username/repository: `YOUR_GITHUB_USERNAME/YOUR_REPOSITORY_NAME`
-- Published application URL: `https://YOUR_GITHUB_USERNAME.github.io/YOUR_REPOSITORY_NAME/`
+## 11. Conclusion
+
+The project demonstrates the development of a full web-based task management application with database integration, CRUD operations, category management, filtering, statistics and cloud deployment.
