@@ -1,58 +1,51 @@
-"use strict";
 
-const elements = {
-  form: document.getElementById("task-form"),
-  title: document.getElementById("task-title"),
-  description: document.getElementById("task-description"),
-  submit: document.getElementById("task-submit"),
-  list: document.getElementById("task-list"),
-  status: document.getElementById("status-message"),
-  count: document.getElementById("task-count"),
-  editDialog: document.getElementById("edit-dialog"),
-  editForm: document.getElementById("edit-form"),
-  editTitle: document.getElementById("edit-title"),
-  editDescription: document.getElementById("edit-description")
+const config = {
+  supabaseUrl: "",
+  supabasePublishableKey: "",
+  tableName: "tasks",
+  categoryTableName: "categories"
 };
 
-let configuration;
-let taskBeingEdited = null;
-let requestInProgress = false;
-let configurationReady = false;
+const elements = {
+  taskForm: document.querySelector("#task-form"),
+  taskTitle: document.querySelector("#task-title"),
+  taskDescription: document.querySelector("#task-description"),
+  taskCategory: document.querySelector("#task-category"),
+  taskSubmit: document.querySelector("#task-submit"),
+  categoryForm: document.querySelector("#category-form"),
+  newCategory: document.querySelector("#new-category"),
+  categorySubmit: document.querySelector("#category-submit"),
+  categoryFilter: document.querySelector("#category-filter"),
+  statusFilter: document.querySelector("#status-filter"),
+  taskList: document.querySelector("#task-list"),
+  taskCount: document.querySelector("#task-count"),
+  statusMessage: document.querySelector("#status-message"),
+  editDialog: document.querySelector("#edit-dialog"),
+  editForm: document.querySelector("#edit-form"),
+  editTitle: document.querySelector("#edit-title"),
+  editDescription: document.querySelector("#edit-description"),
+  editCategory: document.querySelector("#edit-category")
+};
 
-function setStatus(message, kind = "") {
-  elements.status.textContent = message;
-  elements.status.className = `status-message${kind ? ` status-${kind}` : ""}`;
+let tasks = [];
+let categories = [];
+let editingTaskId = null;
+
+function showMessage(message, isError = false) {
+  elements.statusMessage.textContent = message;
+  elements.statusMessage.classList.toggle("error", isError);
 }
 
-function setLoading(isLoading, message = "Loading your tasks…") {
-  elements.submit.disabled = isLoading;
-  if (isLoading) {
-    elements.list.replaceChildren();
-    const loading = document.createElement("li");
-    loading.className = "list-placeholder";
-    loading.textContent = message;
-    elements.list.append(loading);
-    setStatus(message);
-  }
+function apiUrl(table, query = "") {
+  return `${config.supabaseUrl}/rest/v1/${table}${query}`;
 }
 
-function apiUrl(query = "") {
-  const baseUrl = configuration.supabaseUrl.replace(/\/+$/, "");
-  const table = encodeURIComponent(configuration.tableName);
-  return `${baseUrl}/rest/v1/${table}${query}`;
-}
-
-async function request(path, options = {}) {
-  if (!configurationReady) {
-    throw new Error("Configure your Supabase project URL and publishable key in config.json first.");
-  }
-
-  const key = configuration.supabasePublishableKey;
-  const response = await fetch(apiUrl(path), {
+async function request(table, query = "", options = {}) {
+  const response = await fetch(apiUrl(table, query), {
     ...options,
     headers: {
-      apikey: key,
-      Authorization: `Bearer ${key}`,
+      apikey: config.supabasePublishableKey,
+      Authorization: `Bearer ${config.supabasePublishableKey}`,
       "Content-Type": "application/json",
       Prefer: "return=representation",
       ...options.headers
@@ -60,298 +53,345 @@ async function request(path, options = {}) {
   });
 
   if (!response.ok) {
-    const details = await response.text();
-    let message = `Request failed (${response.status})`;
-    if (details) {
-      try {
-        const error = JSON.parse(details);
-        message = error.message || error.details || message;
-      } catch {
-        message = details;
-      }
-    }
-    throw new Error(message);
+    const errorText = await response.text();
+    throw new Error(errorText || `Request failed: ${response.status}`);
   }
 
-  if (response.status === 204) {
-    return null;
-  }
+  if (response.status === 204) return null;
 
-  const body = await response.text();
-  return body ? JSON.parse(body) : null;
+  const text = await response.text();
+  return text ? JSON.parse(text) : null;
 }
 
-function createButton(label, className, accessibleLabel) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = className;
-  button.textContent = label;
-  button.setAttribute("aria-label", accessibleLabel);
-  return button;
+function createOption(value, label) {
+  const option = document.createElement("option");
+  option.value = value;
+  option.textContent = label;
+  return option;
 }
 
-function createTaskCard(task) {
-  const item = document.createElement("li");
-  item.className = `task-item${task.completed ? " is-completed" : ""}`;
-  item.dataset.id = String(task.id);
+function populateCategorySelects() {
+  elements.taskCategory.replaceChildren(
+    createOption("", "Select a category")
+  );
 
-  const main = document.createElement("div");
-  main.className = "task-main";
+  elements.editCategory.replaceChildren(
+    createOption("", "Select a category")
+  );
 
-  const checkbox = document.createElement("input");
-  checkbox.type = "checkbox";
-  checkbox.className = "toggle-task";
-  checkbox.checked = Boolean(task.completed);
-  checkbox.setAttribute("aria-label", `${task.completed ? "Mark incomplete" : "Mark complete"}: ${task.title}`);
+  elements.categoryFilter.replaceChildren(
+    createOption("", "All categories")
+  );
 
-  const content = document.createElement("div");
-  content.className = "task-content";
-  const title = document.createElement("h3");
-  title.className = "task-title";
-  title.textContent = task.title;
-
-  const description = document.createElement("p");
-  description.className = "task-description";
-  description.textContent = task.description || "";
-  if (!task.description) {
-    description.hidden = true;
-  }
-
-  const status = document.createElement("span");
-  status.className = "task-status";
-  status.textContent = task.completed ? "Completed" : "In progress";
-
-  content.append(title, description, status);
-  main.append(checkbox, content);
-
-  const actions = document.createElement("div");
-  actions.className = "task-actions";
-  const edit = createButton("Edit", "edit-task", `Edit ${task.title}`);
-  const remove = createButton("Delete", "delete-task", `Delete ${task.title}`);
-  actions.append(edit, remove);
-  item.append(main, actions);
-
-  checkbox.addEventListener("change", () => updateTask(task.id, { completed: checkbox.checked }));
-  edit.addEventListener("click", () => openEditor(task));
-  remove.addEventListener("click", () => deleteTask(task.id, task.title));
-  return item;
+  categories.forEach(category => {
+    const option = createOption(category.id, category.name);
+    elements.taskCategory.append(option.cloneNode(true));
+    elements.editCategory.append(option.cloneNode(true));
+    elements.categoryFilter.append(option.cloneNode(true));
+  });
 }
 
-function renderTasks(tasks) {
-  elements.list.replaceChildren();
-  elements.count.textContent = String(tasks.length);
+async function loadCategories() {
+  categories = await request(
+    config.categoryTableName,
+    "?select=*&order=name.asc"
+  );
 
-  if (tasks.length === 0) {
-    const empty = document.createElement("li");
-    empty.className = "list-placeholder empty-state";
-    const title = document.createElement("strong");
-    title.textContent = "Nothing on your list yet";
-    const hint = document.createElement("span");
-    hint.textContent = "Add a task to get your day moving.";
-    empty.append(title, hint);
-    elements.list.append(empty);
+  populateCategorySelects();
+}
+
+async function createCategory(event) {
+  event.preventDefault();
+
+  const name = elements.newCategory.value.trim();
+
+  if (!name) {
+    showMessage("Please enter a category name.", true);
     return;
   }
 
-  tasks.forEach((task) => elements.list.append(createTaskCard(task)));
-}
-
-async function loadTasks(showLoading = true) {
-  if (showLoading) {
-    requestInProgress = true;
-    setLoading(true);
-  }
   try {
-    const tasks = await request("?select=*");
-    if (!Array.isArray(tasks)) {
-      throw new Error("The tasks response was not in the expected format.");
-    }
-    renderTasks(tasks);
-    setStatus(tasks.length === 0 ? "Your task list is ready." : `${tasks.length} task${tasks.length === 1 ? "" : "s"} loaded.`, "success");
-    return true;
+    elements.categorySubmit.disabled = true;
+
+    await request(config.categoryTableName, "", {
+      method: "POST",
+      body: JSON.stringify({ name })
+    });
+
+    elements.categoryForm.reset();
+    await loadCategories();
+    showMessage("Category added successfully.");
   } catch (error) {
-    elements.list.replaceChildren();
-    setStatus(`Could not load tasks: ${error.message}`, "error");
-    return false;
+    showMessage(`Could not add category: ${error.message}`, true);
   } finally {
-    if (showLoading) {
-      requestInProgress = false;
-      elements.submit.disabled = false;
-    }
+    elements.categorySubmit.disabled = false;
   }
 }
 
-async function refreshAfterMutation(successMessage) {
-  setStatus(successMessage, "success");
-  await loadTasks(false);
-  if (!elements.status.classList.contains("status-error")) {
-    setStatus(successMessage, "success");
+function getCategoryName(task) {
+  const relation = task.categories;
+
+  if (Array.isArray(relation)) {
+    return relation[0]?.name || "Uncategorized";
+  }
+
+  return relation?.name || "Uncategorized";
+}
+
+function renderTasks() {
+  elements.taskList.replaceChildren();
+  elements.taskCount.textContent = tasks.length;
+
+  if (tasks.length === 0) {
+    const empty = document.createElement("li");
+    empty.className = "list-placeholder";
+    empty.textContent = "No tasks found. Add a task to get started.";
+    elements.taskList.append(empty);
+    return;
+  }
+
+  tasks.forEach(task => {
+    const item = document.createElement("li");
+    item.className = "task-item";
+
+    const main = document.createElement("div");
+    main.className = "task-main";
+
+    const content = document.createElement("div");
+    content.className = "task-content";
+
+    const title = document.createElement("h3");
+    title.className = "task-title";
+    title.textContent = task.title;
+
+    const description = document.createElement("p");
+    description.className = "task-description";
+    description.textContent = task.description || "No description";
+
+    const category = document.createElement("span");
+    category.className = "task-category";
+    category.textContent = getCategoryName(task);
+
+    const status = document.createElement("span");
+    status.className = "task-status";
+    status.textContent = task.completed ? "Completed" : "Incomplete";
+
+    if (task.completed) {
+      item.classList.add("is-completed");
+    }
+
+    content.append(title, description, category, status);
+    main.append(content);
+
+    const actions = document.createElement("div");
+    actions.className = "task-actions";
+
+    const completeButton = document.createElement("button");
+    completeButton.className = "button button-secondary";
+    completeButton.type = "button";
+    completeButton.textContent = task.completed
+      ? "Undo"
+      : "Complete";
+    completeButton.addEventListener("click", () => {
+      updateTask(task.id, { completed: !task.completed });
+    });
+
+    const editButton = document.createElement("button");
+    editButton.className = "edit-task";
+    editButton.type = "button";
+    editButton.textContent = "Edit";
+    editButton.addEventListener("click", () => openEditDialog(task));
+
+    const deleteButton = document.createElement("button");
+    deleteButton.className = "delete-task";
+    deleteButton.type = "button";
+    deleteButton.textContent = "Delete";
+    deleteButton.addEventListener("click", () => deleteTask(task.id));
+
+    actions.append(completeButton, editButton, deleteButton);
+    item.append(main, actions);
+    elements.taskList.append(item);
+  });
+}
+
+async function loadTasks() {
+  try {
+    showMessage("Loading tasks...");
+
+    const params = new URLSearchParams();
+    params.set("select", "*,categories(name)");
+    params.set("order", "id.desc");
+
+    if (elements.categoryFilter.value) {
+      params.set(
+        "category_id",
+        `eq.${elements.categoryFilter.value}`
+      );
+    }
+
+    if (elements.statusFilter.value !== "") {
+      params.set("completed", `eq.${elements.statusFilter.value}`);
+    }
+
+    tasks = await request(config.tableName, `?${params.toString()}`);
+
+    renderTasks();
+    showMessage(tasks.length ? "Tasks loaded successfully." : "No tasks to display.");
+  } catch (error) {
+    showMessage(`Could not load tasks: ${error.message}`, true);
   }
 }
 
 async function createTask(event) {
   event.preventDefault();
-  if (requestInProgress) return;
 
-  const title = elements.title.value.trim();
-  const description = elements.description.value.trim();
-  if (!title) {
-    elements.title.setCustomValidity("Please enter a task title.");
-    elements.title.reportValidity();
-    elements.title.setCustomValidity("");
+  const title = elements.taskTitle.value.trim();
+  const description = elements.taskDescription.value.trim();
+  const categoryId = elements.taskCategory.value;
+
+  if (!title || !categoryId) {
+    showMessage("Please enter a title and select a category.", true);
     return;
   }
 
-  requestInProgress = true;
-  elements.submit.disabled = true;
-  setStatus("Creating your task…");
   try {
-    await request("", {
+    elements.taskSubmit.disabled = true;
+
+    await request(config.tableName, "", {
       method: "POST",
-      body: JSON.stringify({ title, description, completed: false })
+      body: JSON.stringify({
+        title,
+        description,
+        completed: false,
+        category_id: Number(categoryId)
+      })
     });
-    elements.form.reset();
-    await refreshAfterMutation("Task created successfully.");
+
+    elements.taskForm.reset();
+    await loadTasks();
+    showMessage("Task created successfully.");
   } catch (error) {
-    setStatus(`Could not create task: ${error.message}`, "error");
+    showMessage(`Could not create task: ${error.message}`, true);
   } finally {
-    requestInProgress = false;
-    elements.submit.disabled = false;
-  }
-}
-
-function openEditor(task) {
-  taskBeingEdited = task;
-  elements.editTitle.value = task.title;
-  elements.editDescription.value = task.description || "";
-  elements.editDialog.showModal();
-  elements.editTitle.focus();
-}
-
-async function saveTask(event) {
-  event.preventDefault();
-  if (!taskBeingEdited || requestInProgress) return;
-
-  const title = elements.editTitle.value.trim();
-  const description = elements.editDescription.value.trim();
-  if (!title) {
-    elements.editTitle.setCustomValidity("Please enter a task title.");
-    elements.editTitle.reportValidity();
-    elements.editTitle.setCustomValidity("");
-    return;
-  }
-
-  const id = taskBeingEdited.id;
-  requestInProgress = true;
-  elements.editDialog.close();
-  setStatus("Saving your changes…");
-  try {
-    await request(`?id=eq.${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      body: JSON.stringify({ title, description })
-    });
-    await refreshAfterMutation("Task updated successfully.");
-  } catch (error) {
-    setStatus(`Could not update task: ${error.message}`, "error");
-  } finally {
-    taskBeingEdited = null;
-    requestInProgress = false;
+    elements.taskSubmit.disabled = false;
   }
 }
 
 async function updateTask(id, changes) {
-  if (requestInProgress) {
-    await loadTasks(false);
-    return;
-  }
-  requestInProgress = true;
-  setStatus(changes.completed ? "Marking task complete…" : "Updating task…");
   try {
-    await request(`?id=eq.${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      body: JSON.stringify(changes)
-    });
-    await refreshAfterMutation(changes.completed ? "Task marked as completed." : "Task marked as incomplete.");
+    await request(
+      config.tableName,
+      `?id=eq.${encodeURIComponent(id)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(changes)
+      }
+    );
+
+    await loadTasks();
+    showMessage("Task updated successfully.");
   } catch (error) {
-    const updateError = `Could not update task: ${error.message}`;
-    const refreshed = await loadTasks(false);
-    const refreshError = refreshed ? "" : ` List refresh also failed: ${elements.status.textContent}`;
-    setStatus(`${updateError}${refreshError}`, "error");
-  } finally {
-    requestInProgress = false;
+    showMessage(`Could not update task: ${error.message}`, true);
   }
 }
 
-async function deleteTask(id, title) {
-  if (requestInProgress || !window.confirm(`Delete "${title}"? This cannot be undone.`)) return;
-  requestInProgress = true;
-  setStatus("Deleting task…");
-  try {
-    await request(`?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" });
-    await refreshAfterMutation("Task deleted successfully.");
-  } catch (error) {
-    setStatus(`Could not delete task: ${error.message}`, "error");
-  } finally {
-    requestInProgress = false;
+async function deleteTask(id) {
+  if (!confirm("Are you sure you want to delete this task?")) {
+    return;
   }
+
+  try {
+    await request(
+      config.tableName,
+      `?id=eq.${encodeURIComponent(id)}`,
+      { method: "DELETE" }
+    );
+
+    await loadTasks();
+    showMessage("Task deleted successfully.");
+  } catch (error) {
+    showMessage(`Could not delete task: ${error.message}`, true);
+  }
+}
+
+function openEditDialog(task) {
+  editingTaskId = task.id;
+
+  elements.editTitle.value = task.title;
+  elements.editDescription.value = task.description || "";
+  elements.editCategory.value = task.category_id;
+
+  elements.editDialog.showModal();
+}
+
+async function saveEditedTask(event) {
+  event.preventDefault();
+
+  const title = elements.editTitle.value.trim();
+  const description = elements.editDescription.value.trim();
+  const categoryId = elements.editCategory.value;
+
+  if (!title || !categoryId) {
+    showMessage("Please enter a title and select a category.", true);
+    return;
+  }
+
+  try {
+    await updateTask(editingTaskId, {
+      title,
+      description,
+      category_id: Number(categoryId)
+    });
+
+    elements.editDialog.close();
+    editingTaskId = null;
+  } catch (error) {
+    showMessage(`Could not save changes: ${error.message}`, true);
+  }
+}
+
+function closeEditDialog() {
+  elements.editDialog.close();
+  editingTaskId = null;
 }
 
 async function start() {
   try {
-    const response = await fetch("./config.json", { cache: "no-store" });
+    const response = await fetch("./config.json");
+
     if (!response.ok) {
-      throw new Error(`Could not load config.json (${response.status}).`);
+      throw new Error("Could not load config.json");
     }
-    configuration = await response.json();
-    if (!configuration || typeof configuration !== "object") {
-      throw new Error("config.json must contain a JSON object.");
+
+    const savedConfig = await response.json();
+
+    config.supabaseUrl = savedConfig.supabaseUrl;
+    config.supabasePublishableKey = savedConfig.supabasePublishableKey;
+    config.tableName = savedConfig.tableName || "tasks";
+    config.categoryTableName = savedConfig.categoryTableName || "categories";
+
+    if (!config.supabaseUrl || !config.supabasePublishableKey) {
+      throw new Error("Supabase URL or publishable key is missing in config.json");
     }
-    const supabaseUrl = typeof configuration.supabaseUrl === "string" ? configuration.supabaseUrl.trim() : "";
-    const publishableKey = typeof configuration.supabasePublishableKey === "string"
-      ? configuration.supabasePublishableKey.trim()
-      : "";
-    const tableName = typeof configuration.tableName === "string" ? configuration.tableName.trim() : "";
-    if (!supabaseUrl || supabaseUrl.includes("YOUR_") || !publishableKey || publishableKey.includes("YOUR_")) {
-      throw new Error("Replace the Supabase URL and publishable-key placeholders in config.json with your project values.");
-    }
-    let parsedUrl;
-    try {
-      parsedUrl = new URL(supabaseUrl);
-    } catch {
-      throw new Error("Enter a valid Supabase project URL in config.json.");
-    }
-    if (
-      parsedUrl.protocol !== "https:" ||
-      !parsedUrl.hostname ||
-      parsedUrl.pathname !== "/" ||
-      parsedUrl.search ||
-      parsedUrl.hash ||
-      tableName !== "tasks"
-    ) {
-      throw new Error("Set a real HTTPS Supabase project URL, publishable key, and tableName \"tasks\" in config.json.");
-    }
-    configuration.supabaseUrl = parsedUrl.origin;
-    configuration.supabasePublishableKey = publishableKey;
-    configuration.tableName = tableName;
-    configurationReady = true;
+
+    await loadCategories();
     await loadTasks();
   } catch (error) {
-    configurationReady = false;
-    elements.submit.disabled = true;
-    setStatus(error.message, "error");
-    const placeholder = document.createElement("li");
-    placeholder.className = "list-placeholder";
-    placeholder.textContent = "Connect a Supabase project to load and save tasks.";
-    elements.list.replaceChildren(placeholder);
+    showMessage(`Application error: ${error.message}`, true);
   }
 }
 
-elements.form.addEventListener("submit", createTask);
-elements.editForm.addEventListener("submit", saveTask);
-document.querySelector(".dialog-close").addEventListener("click", () => elements.editDialog.close());
-document.querySelector(".dialog-cancel").addEventListener("click", () => elements.editDialog.close());
-elements.editDialog.addEventListener("close", () => {
-  taskBeingEdited = null;
-});
+elements.taskForm.addEventListener("submit", createTask);
+elements.categoryForm.addEventListener("submit", createCategory);
+elements.editForm.addEventListener("submit", saveEditedTask);
+
+elements.categoryFilter.addEventListener("change", loadTasks);
+elements.statusFilter.addEventListener("change", loadTasks);
+
+document.querySelector(".dialog-close")
+  .addEventListener("click", closeEditDialog);
+
+document.querySelector(".dialog-cancel")
+  .addEventListener("click", closeEditDialog);
 
 start();
