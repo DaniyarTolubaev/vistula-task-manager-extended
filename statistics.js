@@ -116,4 +116,8 @@ async function loadStatistics() {
   }
 }
 
+document
+  .querySelector("#refresh-statistics")
+  .addEventListener("click", loadStatistics);
+
 loadStatistics();
