@@ -6,10 +6,13 @@ async function loadStatistics() {
   const incompleteElement = document.querySelector("#incomplete-tasks");
   const rateElement = document.querySelector("#completion-rate");
   const categoryContainer = document.querySelector("#category-statistics");
+  const refreshButton = document.querySelector("#refresh-statistics");
+
+  refreshButton.disabled = true;
+  message.textContent = "Loading statistics...";
+  message.classList.remove("error");
 
   try {
-    message.textContent = "Loading statistics...";
-
     const configResponse = await fetch("./config.json");
 
     if (!configResponse.ok) {
@@ -18,24 +21,40 @@ async function loadStatistics() {
 
     const config = await configResponse.json();
 
+    if (!config.supabaseUrl || !config.supabasePublishableKey) {
+      throw new Error("Supabase configuration is incomplete.");
+    }
+
+    const baseUrl = config.supabaseUrl.replace(/\/+$/, "");
+
     const headers = {
-      apikey: config.supabasePublishableKey,
-      Authorization: `Bearer ${config.supabasePublishableKey}`
+      apikey: config.supabasePublishableKey
     };
 
+    const taskTable = config.tableName || "tasks";
+    const categoryTable = config.categoryTableName || "categories";
+
     const tasksUrl =
-      `${config.supabaseUrl}/rest/v1/${config.tableName || "tasks"}?select=*`;
+      `${baseUrl}/rest/v1/${encodeURIComponent(taskTable)}?select=id,completed,category_id`;
 
     const categoriesUrl =
-      `${config.supabaseUrl}/rest/v1/${config.categoryTableName || "categories"}?select=*`;
+      `${baseUrl}/rest/v1/${encodeURIComponent(categoryTable)}?select=*`;
 
     const [tasksResponse, categoriesResponse] = await Promise.all([
       fetch(tasksUrl, { headers }),
       fetch(categoriesUrl, { headers })
     ]);
 
-    if (!tasksResponse.ok || !categoriesResponse.ok) {
-      throw new Error("Could not retrieve data from Supabase.");
+    if (!tasksResponse.ok) {
+      throw new Error(
+        `Tasks request failed: ${tasksResponse.status} ${await tasksResponse.text()}`
+      );
+    }
+
+    if (!categoriesResponse.ok) {
+      throw new Error(
+        `Categories request failed: ${categoriesResponse.status} ${await categoriesResponse.text()}`
+      );
     }
 
     const [tasks, categories] = await Promise.all([
@@ -43,9 +62,18 @@ async function loadStatistics() {
       categoriesResponse.json()
     ]);
 
+    if (!Array.isArray(tasks) || !Array.isArray(categories)) {
+      throw new Error("Unexpected data received from Supabase.");
+    }
+
     const total = tasks.length;
-    const completed = tasks.filter(task => task.completed).length;
+
+    const completed = tasks.filter(
+      task => task.completed === true
+    ).length;
+
     const incomplete = total - completed;
+
     const rate = total === 0
       ? 0
       : Math.round((completed / total) * 100);
@@ -66,8 +94,11 @@ async function loadStatistics() {
         );
 
         const categoryCompleted = categoryTasks.filter(
-          task => task.completed
+          task => task.completed === true
         ).length;
+
+        const categoryIncomplete =
+          categoryTasks.length - categoryCompleted;
 
         const categoryRate = categoryTasks.length === 0
           ? 0
@@ -85,7 +116,8 @@ async function loadStatistics() {
         name.textContent = category.name;
 
         const count = document.createElement("span");
-        count.textContent = `${categoryTasks.length} tasks`;
+        count.textContent =
+          `${categoryTasks.length} tasks`;
 
         heading.append(name, count);
 
@@ -100,19 +132,26 @@ async function loadStatistics() {
 
         const details = document.createElement("p");
         details.className = "category-stat-details";
+
         details.textContent =
-          `${categoryCompleted} completed · ${categoryTasks.length - categoryCompleted} incomplete · ${categoryRate}%`;
+          `${categoryCompleted} completed · ${categoryIncomplete} incomplete · ${categoryRate}%`;
 
         card.append(heading, progressTrack, details);
+
         categoryContainer.append(card);
       });
     }
 
     message.textContent = "Statistics loaded successfully.";
+
   } catch (error) {
     console.error("Statistics error:", error);
+
     message.textContent = `Error: ${error.message}`;
     message.classList.add("error");
+
+  } finally {
+    refreshButton.disabled = false;
   }
 }
 
